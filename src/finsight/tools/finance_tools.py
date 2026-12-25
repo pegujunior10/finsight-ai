@@ -54,7 +54,8 @@ def get_stock_price(ticker: str, date: str) -> dict:
     import yfinance as yf
 
     end = pd.Timestamp(date) + pd.Timedelta(days=1)
-    hist = yf.Ticker(ticker).history(start=end - pd.Timedelta(days=10), end=end)
+    # auto_adjust=False: the price actually traded that day, not one adjusted for later dividends.
+    hist = yf.Ticker(ticker).history(start=end - pd.Timedelta(days=10), end=end, auto_adjust=False)
     if hist.empty:
         return {"error": f"No price data for {ticker} near {date}"}
     row = hist.iloc[-1]
