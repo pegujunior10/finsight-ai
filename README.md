@@ -10,15 +10,15 @@ so it never guesses a number.
 PDFs in data/raw/<COMPANY>/<FY>/ → ingest/ (PyMuPDF, chunking) → chunks.jsonl + Chroma index
 data/financials.csv (figures you verified by hand) ─────────────┐
                                                                 ↓
-Streamlit chat → agent/agent.py (Claude + tools) → search_filings · get_financials · calculate
+Streamlit chat → agent/agent.py (Gemini + tools) → search_filings · get_financials · calculate
                                                    get_stock_price · get_risk_score (FinGuard API)
                          ↓
                eval/run_eval.py → accuracy, recall, citations, latency, cost
 ```
 
-The agent uses the Claude Messages API (`claude-opus-5-5`) with a tool-calling loop written out
-in `src/finsight/agent/agent.py`. It sends `fallbacks="default"`, so if a safety classifier ever
-declines a request the API retries it on a fallback model.
+The agent uses the Gemini API (google-genai SDK, `gemini-3.8-flash` by default) with a
+tool-calling loop written out in `src/finsight/agent/agent.py`. Automatic function calling is
+switched off, so every tool call is run, timed and logged by our own code for the evaluation.
 
 ## Setup (Windows, PowerShell)
 
@@ -31,9 +31,15 @@ pytest                                  # unit tests need no API key and no data
 copy .env.example .env
 ```
 
-**Claude API access.** Run `ant auth login` (browser sign-in to a Claude Console account), or put
-an API key from console.anthropic.com in `.env` as `ANTHROPIC_API_KEY`. API calls are billed
-to that Console account. Each question costs a few cents; `eval/run_eval.py` prints the cost.
+**Gemini API key.** Create one at [aistudio.google.com/apikey](https://aistudio.google.com/apikey)
+and paste it into `.env` as `GEMINI_API_KEY=...`. The free tier has per-minute and per-day request
+limits; one question can take several requests (one per tool-call round). On the free tier
+Google may use what you send to improve its products, which is fine for public annual reports.
+Check which models your key can use, then set `llm.model` in `configs/config.yaml`:
+
+```powershell
+python -m finsight.agent.list_models
+```
 
 ## Add documents
 

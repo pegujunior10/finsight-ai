@@ -1,7 +1,7 @@
 """Run the evaluation set and write per-question results plus a summary.
 
-Every run calls the Claude API once or more per question, so it costs money.
-Try --limit 5 first.
+Every question makes one or more Gemini API calls, which count against your rate limits
+(and cost money if billing is on). Try --limit 5 first.
 
 Usage:
   python eval/run_eval.py --mode hybrid --limit 5
@@ -36,7 +36,8 @@ def run(mode: str, tools: bool, items: list[dict], out_dir: Path) -> dict:
         s = score_item(item, r.answer, r.tool_calls)
         rows.append({"id": item["id"], "type": item["type"], "answer": r.answer, **s,
                      "tool_calls": [{"name": c["name"], "input": c["input"]} for c in r.tool_calls],
-                     "latency_s": r.latency_s, "cost_usd": r.cost_usd, "stop_reason": r.stop_reason})
+                     "latency_s": r.latency_s, "cost_usd": r.cost_usd, "tokens": r.input_tokens + r.output_tokens,
+                     "stop_reason": r.stop_reason})
         print(f"  {item['id']}: correct={s['correct']} {r.latency_s}s")
     name = f"{mode}{'_tools' if tools else ''}"
     with open(out_dir / f"{name}.jsonl", "w", encoding="utf-8") as f:
@@ -52,6 +53,7 @@ def run(mode: str, tools: bool, items: list[dict], out_dir: Path) -> dict:
         "latency_p50_s": lat[len(lat) // 2],
         "latency_p95_s": lat[min(len(lat) - 1, int(len(lat) * 0.95))],
         "cost_per_query_usd": mean([r["cost_usd"] for r in rows]),
+        "tokens_per_query": mean([r["tokens"] for r in rows]),
     }
 
 

@@ -1,11 +1,9 @@
-"""Tool definitions sent to Claude, and the dispatcher that runs them."""
+"""Tool definitions (JSON Schema) sent to the model, and the dispatcher that runs them."""
 from __future__ import annotations
 
 import json
 
 from finsight.tools import finance_tools as ft
-
-NULLABLE_STR = {"type": ["string", "null"]}
 
 SEARCH_TOOL = {
     "name": "search_filings",
@@ -13,18 +11,16 @@ SEARCH_TOOL = {
         "Search the indexed annual reports and filings. Returns passages with company, fiscal year, "
         "page and section. Use it for any qualitative fact (strategy, risks, segments, management "
         "commentary) and to find where a number is reported. Pass company and fiscal_year when the "
-        "question names them; otherwise null."),
-    "input_schema": {
+        "question names them; otherwise leave them out."),
+    "parameters": {
         "type": "object",
         "properties": {
             "query": {"type": "string", "description": "What to look for, in plain words."},
-            "company": {**NULLABLE_STR, "description": "Company code, e.g. TCS, INFY."},
-            "fiscal_year": {**NULLABLE_STR, "description": "Fiscal year label, e.g. FY24."},
+            "company": {"type": "string", "description": "Company code, e.g. TCS, INFY."},
+            "fiscal_year": {"type": "string", "description": "Fiscal year label, e.g. FY24."},
         },
-        "required": ["query", "company", "fiscal_year"],
-        "additionalProperties": False,
+        "required": ["query"],
     },
-    "strict": True,
 }
 
 FINANCE_TOOLS = [
@@ -33,17 +29,15 @@ FINANCE_TOOLS = [
         "description": (
             "Look up a verified figure (revenue, net profit, total debt, EPS, operating profit, etc.) "
             "from the structured financials table. Prefer this over reading numbers out of passages."),
-        "input_schema": {
+        "parameters": {
             "type": "object",
             "properties": {
                 "company": {"type": "string"},
                 "metric": {"type": "string", "description": "Metric name or part of it, e.g. 'revenue'."},
-                "fiscal_year": {**NULLABLE_STR, "description": "e.g. FY24, or null for all years."},
+                "fiscal_year": {"type": "string", "description": "e.g. FY24. Leave out for all years."},
             },
-            "required": ["company", "metric", "fiscal_year"],
-            "additionalProperties": False,
+            "required": ["company", "metric"],
         },
-        "strict": True,
     },
     {
         "name": "calculate",
@@ -51,27 +45,23 @@ FINANCE_TOOLS = [
             "Evaluate an arithmetic expression exactly, e.g. '(25000 - 22000) / 22000 * 100'. "
             "Use it for every ratio, growth rate, margin or sum. Plain numbers only: no variable names, "
             "units or thousands separators (write 240893, not 2,40,893)."),
-        "input_schema": {
+        "parameters": {
             "type": "object",
             "properties": {"expression": {"type": "string"}},
             "required": ["expression"],
-            "additionalProperties": False,
         },
-        "strict": True,
     },
     {
         "name": "get_stock_price",
         "description": "Closing stock price on or just before a date. Indian NSE tickers end in .NS (TCS.NS).",
-        "input_schema": {
+        "parameters": {
             "type": "object",
             "properties": {
                 "ticker": {"type": "string"},
                 "date": {"type": "string", "description": "YYYY-MM-DD"},
             },
             "required": ["ticker", "date"],
-            "additionalProperties": False,
         },
-        "strict": True,
     },
     {
         "name": "get_risk_score",
@@ -79,7 +69,7 @@ FINANCE_TOOLS = [
             "Score a loan applicant's default risk with the FinGuard model. Returns probability, "
             "decision and the top reasons. Pass the applicant's features as a flat object, e.g. "
             "{\"AMT_INCOME_TOTAL\": 450000, \"AMT_CREDIT\": 900000, \"DEBT_TO_INCOME\": 2.0}."),
-        "input_schema": {
+        "parameters": {
             "type": "object",
             "properties": {"features": {"type": "object", "description": "Feature name -> number."}},
             "required": ["features"],

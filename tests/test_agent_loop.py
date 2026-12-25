@@ -1,70 +1,83 @@
-"""Tests the agent's tool-calling loop with a fake client: no API key, no cost."""
-from types import SimpleNamespace as NS
-
+"""Tests the agent's tool-calling loop with a fake Gemini client: no API key, no quota used."""
 import pytest
 
-pytest.importorskip("anthropic")
+pytest.importorskip("google.genai")
+
+from google.genai import types  # noqa: E402
 
 from finsight.agent.agent import FinSightAgent  # noqa: E402
 
 CFG = {
-    "llm": {"model": "claude-opus-5-5", "effort": "medium", "max_tokens": 16000, "max_steps": 4,
-            "price_per_mtok": {"input": 4.0, "output": 20.0}},
+    "llm": {"model": "gemini-test", "max_tokens": 16000, "max_steps": 4,
+            "price_per_mtok": {"input": 1.0, "output": 2.0}},
     "retrieval": {"mode": "none"},
     "tools": {"enabled": True},
 }
 
 
-def usage(i, o):
-    return NS(input_tokens=i, output_tokens=o, cache_creation_input_tokens=0, cache_read_input_tokens=0)
+def response(parts, finish="STOP", prompt=100, out=10, thoughts=5):
+    return types.GenerateContentResponse(
+        candidates=[types.Candidate(content=types.Content(role="model", parts=parts), finish_reason=finish)],
+        usage_metadata=types.GenerateContentResponseUsageMetadata(
+            prompt_token_count=prompt, candidates_token_count=out, thoughts_token_count=thoughts))
 
 
-class FakeMessages:
+def call(name, args, cid):
+    return types.Part(function_call=types.FunctionCall(name=name, args=args, id=cid))
+
+
+class FakeModels:
     def __init__(self, responses):
         self.responses, self.calls = list(responses), []
 
-    def create(self, **kwargs):
-        self.calls.append(kwargs)
+    def generate_content(self, **kwargs):
+        self.calls.append({**kwargs, "contents": list(kwargs["contents"])})
         return self.responses.pop(0)
 
 
-def fake_client(responses):
-    msgs = FakeMessages(responses)
-    return NS(beta=NS(messages=msgs)), msgs
+class FakeClient:
+    def __init__(self, responses):
+        self.models = FakeModels(responses)
 
 
 def test_tool_call_then_answer():
-    tool_turn = NS(stop_reason="tool_use", usage=usage(1000, 50), content=[
-        NS(type="tool_use", id="tu_1", name="calculate", input={"expression": "(25000 - 22000) / 22000 * 100"})])
-    final = NS(stop_reason="end_turn", usage=usage(1200, 40), content=[
-        NS(type="text", text="Revenue grew 13.64% [TCS FY24 p.10].")])
-    client, msgs = fake_client([tool_turn, final])
-
+    client = FakeClient([
+        response([call("calculate", {"expression": "(25000 - 22000) / 22000 * 100"}, "c1")]),
+        response([types.Part(text="thinking...", thought=True),
+                  types.Part(text="Revenue grew 13.64% [TCS FY24 p.10].")], prompt=200, out=20),
+    ])
     r = FinSightAgent(cfg=CFG, client=client).ask("How much did revenue grow?")
 
-    assert r.answer == "Revenue grew 13.64% [TCS FY24 p.10]."
+    assert r.answer == "Revenue grew 13.64% [TCS FY24 p.10]."   # thought parts are not shown
     assert r.tool_calls[0]["name"] == "calculate"
     assert r.tool_calls[0]["output"]["result"] == pytest.approx(13.636364)
-    assert (r.input_tokens, r.output_tokens) == (2200, 90)
-    assert r.cost_usd == pytest.approx((2200 * 4 + 90 * 20) / 1e6, abs=1e-5)
-    # The tool result went back in one user message, matched by id.
-    tool_msgs = [m for m in r.messages if m["role"] == "user" and isinstance(m["content"], list)]
-    assert len(tool_msgs) == 1 and tool_msgs[0]["content"][0]["tool_use_id"] == "tu_1"
-    assert [m["role"] for m in r.messages] == ["user", "assistant", "user", "assistant"]
-    # Request settings: fallbacks on, adaptive thinking, no forced tool choice.
-    first = msgs.calls[0]
-    assert first["fallbacks"] == "default" and first["thinking"] == {"type": "adaptive"}
-    assert "tool_choice" not in first
-    assert {t["name"] for t in first["tools"]} == {"get_financials", "calculate", "get_stock_price", "get_risk_score"}
+    assert (r.input_tokens, r.output_tokens) == (300, 40)       # output includes thinking tokens
+    assert r.cost_usd == pytest.approx((300 * 1 + 40 * 2) / 1e6, abs=1e-5)
+
+    # Second request: user question, model's function call, our function response (same id).
+    sent = client.models.calls[1]["contents"]
+    assert [c.role for c in sent] == ["user", "model", "user"]
+    fr = sent[2].parts[0].function_response
+    assert fr.name == "calculate" and fr.id == "c1" and "result" in fr.response
+
+    cfg = client.models.calls[0]["config"]
+    assert cfg.automatic_function_calling.disable is True
+    assert {d.name for d in cfg.tools[0].function_declarations} == {
+        "get_financials", "calculate", "get_stock_price", "get_risk_score"}
 
 
-def test_refusal_and_step_limit():
-    refusal = NS(stop_reason="refusal", usage=usage(10, 0), content=[])
-    client, _ = fake_client([refusal])
+def test_blocked_and_step_limit():
+    client = FakeClient([response([], finish="SAFETY")])
     assert FinSightAgent(cfg=CFG, client=client).ask("x").answer == "I can't help with that request."
 
-    loop = [NS(stop_reason="tool_use", usage=usage(10, 5), content=[
-        NS(type="tool_use", id=f"t{i}", name="calculate", input={"expression": "1+1"})]) for i in range(4)]
-    client, _ = fake_client(loop)
-    r = FinSightAgent(cfg=CFG, client=client).ask("x")
+    loop = [response([call("calculate", {"expression": "1+1"}, f"c{i}")]) for i in range(4)]
+    r = FinSightAgent(cfg=CFG, client=FakeClient(loop)).ask("x")
     assert r.stop_reason == "max_steps" and "tool-call limit" in r.answer
+
+
+def test_tool_errors_are_sent_back_as_errors():
+    client = FakeClient([response([call("calculate", {"expression": "import os"}, "c1")]),
+                         response([types.Part(text="Could not compute that.")])])
+    r = FinSightAgent(cfg=CFG, client=client).ask("x")
+    assert r.tool_calls[0]["is_error"] is True
+    assert "error" in client.models.calls[1]["contents"][2].parts[0].function_response.response
