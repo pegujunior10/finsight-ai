@@ -64,7 +64,7 @@ def get_stock_price(ticker: str, date: str) -> dict:
 
 def get_risk_score(features: dict) -> dict:
     """Ask FinGuard (Capstone 1) for a credit-risk score with reasons."""
-    url = os.environ.get("FINGUARD_API_URL", "http://localhost:8000")
+    url = os.environ.get("FINGUARD_API_URL", "http://127.0.0.1:8000")
     try:
         r = requests.post(f"{url}/score_applicant", json={"features": features}, timeout=15)
         r.raise_for_status()
