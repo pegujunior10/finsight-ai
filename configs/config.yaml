@@ -6,13 +6,11 @@ companies:                  # folder names under data/raw/
   - HDFCBANK
   - RELIANCE
 llm:
-  provider: gemini
-  model: gemini-3.8-flash   # stable Flash model; run `python -m finsight.agent.list_models` to see yours
+  model: claude-opus-5-5
+  effort: medium            # low | medium | high | xhigh | max
   max_tokens: 16000
   max_steps: 8              # tool-call rounds per question
-  # USD per million tokens. 0 on the free tier; if you enable billing, copy the model's
-  # prices from Google's pricing page so the evaluation reports real costs.
-  price_per_mtok: {input: 0.0, output: 0.0}
+  price_per_mtok: {input: 4.00, output: 20.00}   # USD, check current pricing
 retrieval:
   mode: hybrid              # none | bm25 | vector | hybrid | hybrid_rerank  (ablation study)
   top_k: 6
