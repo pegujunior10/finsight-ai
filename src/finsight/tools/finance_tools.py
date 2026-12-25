@@ -22,7 +22,8 @@ def search_filings(query: str, company: str | None, fiscal_year: str | None,
     cfg = load_config()
     hits = _retriever(mode or cfg["retrieval"]["mode"]).search(query, company, fiscal_year)
     return {"results": [{"company": h["company"], "fiscal_year": h["fiscal_year"], "page": h["page"],
-                         "section": h["section"], "text": h["text"]} for h in hits]}
+                         "printed_page": h.get("printed_page"), "section": h.get("section_title") or h["section"],
+                         "text": h["text"]} for h in hits]}
 
 
 @lru_cache

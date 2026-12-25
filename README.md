@@ -37,6 +37,13 @@ to that Console account. Each question costs a few cents; `eval/run_eval.py` pri
 
 ## Add documents
 
+> **Page numbers.** Citations such as `[INFY FY24 p.122]` use the PDF page, the number a PDF
+> viewer shows, so a reader can jump straight to it. Some reports print different numbers on
+> the page (Infosys FY24 is offset by 27: PDF p.122 is printed page 149). Each chunk stores
+> both, as `page` and `printed_page`. Sections come from the PDF's bookmarks when it has them.
+> After changing section rules, `python -m finsight.ingest.build_index --labels-only` re-labels
+> the index without re-embedding.
+
 1. Download annual reports (PDF) from each company's investor-relations page, or from NSE/BSE.
 2. Save them as `data/raw/TCS/FY24/annual_report.pdf` (company code, then fiscal year).
 3. Build the indexes:

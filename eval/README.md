@@ -8,7 +8,7 @@ with at least 100 real questions, written and answered by you from the reports.
 | `type` | `single_fact`, `calculation`, `comparison`, `qualitative`, `not_in_documents` |
 | `answer` | Reference answer in words |
 | `answer_number` | The key number, for automatic scoring (within 1%), or `null` |
-| `source_pages` | Page numbers where the answer is printed, for retrieval and citation scoring |
+| `source_pages` | PDF page numbers (as a PDF viewer shows them, not the printed numbers) holding the answer, for retrieval and citation scoring |
 | `expected_tools` | Tools a correct run should use |
 
 Aim for roughly 30 single facts, 25 calculations, 20 comparisons, 15 qualitative questions and

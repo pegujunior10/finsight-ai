@@ -5,10 +5,12 @@ Example layout:
   data/raw/INFY/FY24/annual_report.pdf
 
 Usage:  python -m finsight.ingest.build_index
+        python -m finsight.ingest.build_index --labels-only   # re-label sections, no re-embedding
 """
 from __future__ import annotations
 
 import json
+import sys
 
 from finsight.config import load_config
 from finsight.ingest.chunker import chunk_pages
@@ -38,8 +40,12 @@ def main() -> None:
     print(f"Wrote {len(chunks)} chunks to {path}")
 
     from finsight.retrieval.vector import VectorIndex
-    VectorIndex(cfg).build(chunks)
-    print(f"Vector index built in {cfg['paths']['index']}")
+    if "--labels-only" in sys.argv:
+        VectorIndex(cfg).update_metadata(chunks)
+        print("Vector index labels updated (no re-embedding)")
+    else:
+        VectorIndex(cfg).build(chunks)
+        print(f"Vector index built in {cfg['paths']['index']}")
 
 
 if __name__ == "__main__":

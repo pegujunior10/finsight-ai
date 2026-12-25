@@ -29,5 +29,6 @@ def chunk_pages(pages: list[dict], meta: dict, size: int, overlap: int) -> list[
     for p in pages:
         for j, chunk in enumerate(chunk_text(p["text"], size, overlap)):
             cid = f"{meta['company']}_{meta['fiscal_year']}_{meta['doc']}_p{p['page']}_{j}"
-            out.append({"id": cid, **meta, "page": p["page"], "section": p["section"], "text": chunk})
+            out.append({"id": cid, **meta, "page": p["page"], "printed_page": p.get("printed_page"),
+                        "section": p["section"], "section_title": p.get("section_title"), "text": chunk})
     return out
