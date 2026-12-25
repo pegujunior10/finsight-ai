@@ -1,0 +1,4 @@
+# Optional: sentiment analysis and RAGAS evaluation (large downloads)
+transformers>=4.42
+torch>=2.3
+ragas>=0.1.10
